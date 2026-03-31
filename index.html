@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>持仓可视化</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg: #0a0e17;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: #1e2d45;
+    --text: #e2e8f0;
+    --text2: #8899b4;
+    --accent: #38bdf8;
+    --accent2: #818cf8;
+    --green: #34d399;
+    --red: #f87171;
+    --orange: #fb923c;
+    --pink: #f472b6;
+    --yellow: #fbbf24;
+    --cyan: #22d3ee;
+    --chart-colors: #38bdf8, #818cf8, #34d399, #fb923c, #f472b6, #fbbf24, #22d3ee, #f87171, #a78bfa, #4ade80;
+    --radius: 12px;
+    --shadow: 0 4px 24px rgba(0,0,0,0.3);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Noto Sans SC', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Header */
+  .header {
+    padding: 24px 20px 16px;
+    background: linear-gradient(135deg, #0f1729 0%, #162039 100%);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .header h1 {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .header .subtitle {
+    font-size: 12px;
+    color: var(--text2);
+    margin-top: 4px;
+    font-family: 'DM Mono', monospace;
+  }
+
+  /* Summary Cards */
+  .summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    padding: 16px 20px;
+  }
+  .summary-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 12px;
+    text-align: center;
+  }
+  .summary-card .label {
+    font-size: 11px;
+    color: var(--text2);
+    margin-bottom: 6px;
+    font-weight: 500;
+  }
+  .summary-card .value {
+    font-size: 18px;
+    font-weight: 700;
+    font-family: 'DM Mono', monospace;
+  }
+  .summary-card:nth-child(1) .value { color: var(--accent); }
+  .summary-card:nth-child(2) .value { color: var(--green); }
+  .summary-card:nth-child(3) .value { color: var(--orange); }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    padding: 0 20px;
+    gap: 4px;
+    margin-bottom: 4px;
+  }
+  .tab {
+    flex: 1;
+    padding: 10px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text2);
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  /* Tab Content */
+  .tab-content { display: none; padding: 16px 20px; }
+  .tab-content.active { display: block; }
+
+  /* Charts */
+  .chart-container {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 12px;
+    margin-bottom: 16px;
+  }
+  .chart-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 16px;
+    padding-left: 8px;
+  }
+  canvas { width: 100% !important; }
+
+  /* Table */
+  .position-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--surface);
+    border-radius: var(--radius);
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .position-table th {
+    background: var(--surface2);
+    padding: 12px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text2);
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .position-table td {
+    padding: 14px 10px;
+    font-size: 13px;
+    border-top: 1px solid var(--border);
+  }
+  .position-table .name-cell {
+    font-weight: 600;
+    color: var(--text);
+  }
+  .position-table .num-cell {
+    font-family: 'DM Mono', monospace;
+    color: var(--text2);
+  }
+  .position-table .amount-cell {
+    font-family: 'DM Mono', monospace;
+    font-weight: 600;
+    color: var(--green);
+  }
+  .position-table .pct-cell {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+  }
+  .pct-bar {
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    margin-top: 4px;
+    overflow: hidden;
+  }
+  .pct-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.5s ease;
+  }
+  .delete-btn {
+    background: none;
+    border: none;
+    color: var(--red);
+    font-size: 18px;
+    cursor: pointer;
+    opacity: 0.6;
+    transition: opacity 0.2s;
+    padding: 4px 8px;
+  }
+  .delete-btn:hover { opacity: 1; }
+
+  /* Empty State */
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text2);
+  }
+  .empty-state .icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+    opacity: 0.4;
+  }
+  .empty-state p { font-size: 14px; }
+
+  /* FAB */
+  .fab {
+    position: fixed;
+    bottom: 28px;
+    right: 20px;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: white;
+    border: none;
+    font-size: 28px;
+    cursor: pointer;
+    box-shadow: 0 6px 24px rgba(56,189,248,0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s, box-shadow 0.2s;
+    z-index: 200;
+  }
+  .fab:active {
+    transform: scale(0.92);
+  }
+
+  /* Modal */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    backdrop-filter: blur(4px);
+    z-index: 300;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .modal-overlay.show { display: flex; }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px 20px 0 0;
+    width: 100%;
+    max-width: 500px;
+    padding: 24px 20px 36px;
+    animation: slideUp 0.3s ease;
+  }
+  @keyframes slideUp {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+  }
+  .modal-header h2 {
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .modal-close {
+    background: none;
+    border: none;
+    color: var(--text2);
+    font-size: 24px;
+    cursor: pointer;
+    padding: 4px;
+  }
+  .form-group {
+    margin-bottom: 18px;
+  }
+  .form-group label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text2);
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .form-group input {
+    width: 100%;
+    padding: 14px 16px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-size: 16px;
+    font-family: 'Noto Sans SC', sans-serif;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .form-group input:focus {
+    border-color: var(--accent);
+  }
+  .form-group input::placeholder {
+    color: #3a4a65;
+  }
+  .submit-btn {
+    width: 100%;
+    padding: 16px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: white;
+    border: none;
+    border-radius: 12px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: 'Noto Sans SC', sans-serif;
+    margin-top: 8px;
+    transition: opacity 0.2s;
+  }
+  .submit-btn:active { opacity: 0.85; }
+
+  /* Color dots for chart legend in table */
+  .color-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-20px);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 12px 24px;
+    border-radius: 10px;
+    font-size: 13px;
+    opacity: 0;
+    transition: all 0.3s;
+    z-index: 400;
+    pointer-events: none;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* Scroll */
+  ::-webkit-scrollbar { width: 0; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📊 持仓可视化</h1>
+  <div class="subtitle">STOCK PORTFOLIO TRACKER</div>
+</div>
+
+<div class="summary">
+  <div class="summary-card">
+    <div class="label">持仓数</div>
+    <div class="value" id="totalCount">0</div>
+  </div>
+  <div class="summary-card">
+    <div class="label">总市值</div>
+    <div class="value" id="totalValue">0</div>
+  </div>
+  <div class="summary-card">
+    <div class="label">最大仓位</div>
+    <div class="value" id="maxPosition">-</div>
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" data-tab="chart" onclick="switchTab('chart')">图表</button>
+  <button class="tab" data-tab="table" onclick="switchTab('table')">明细</button>
+</div>
+
+<div id="chartTab" class="tab-content active">
+  <div class="chart-container">
+    <div class="chart-title">仓位占比</div>
+    <canvas id="pieChart" height="260"></canvas>
+  </div>
+  <div class="chart-container">
+    <div class="chart-title">持仓金额对比</div>
+    <canvas id="barChart" height="220"></canvas>
+  </div>
+  <div id="chartEmpty" class="empty-state" style="display:none;">
+    <div class="icon">📈</div>
+    <p>还没有持仓数据<br>点击右下角 + 添加</p>
+  </div>
+</div>
+
+<div id="tableTab" class="tab-content">
+  <div id="tableContainer"></div>
+  <div id="tableEmpty" class="empty-state">
+    <div class="icon">📋</div>
+    <p>还没有持仓数据<br>点击右下角 + 添加</p>
+  </div>
+</div>
+
+<button class="fab" onclick="openModal()">+</button>
+
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modalTitle">添加持仓</h2>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="form-group">
+      <label>股票名称</label>
+      <input type="text" id="inputName" placeholder="例：贵州茅台">
+    </div>
+    <div class="form-group">
+      <label>持仓数量（股）</label>
+      <input type="number" id="inputQty" placeholder="例：100" inputmode="decimal">
+    </div>
+    <div class="form-group">
+      <label>买入价（元）</label>
+      <input type="number" id="inputPrice" placeholder="例：1688.00" inputmode="decimal" step="0.01">
+    </div>
+    <button class="submit-btn" id="submitBtn" onclick="submitPosition()">确认添加</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const COLORS = ['#38bdf8','#818cf8','#34d399','#fb923c','#f472b6','#fbbf24','#22d3ee','#f87171','#a78bfa','#4ade80'];
+const STORAGE_KEY = 'stock_positions';
+
+let positions = [];
+let editIndex = -1;
+let pieChart = null;
+let barChart = null;
+
+// Load
+function loadData() {
+  try {
+    const data = localStorage.getItem(STORAGE_KEY);
+    positions = data ? JSON.parse(data) : [];
+  } catch(e) { positions = []; }
+}
+
+function saveData() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(positions));
+}
+
+// Toast
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// Summary
+function updateSummary() {
+  const count = positions.length;
+  const total = positions.reduce((s, p) => s + p.qty * p.price, 0);
+  let maxName = '-';
+  if (count > 0) {
+    const max = positions.reduce((a, b) => (a.qty * a.price > b.qty * b.price ? a : b));
+    maxName = max.name;
+  }
+  document.getElementById('totalCount').textContent = count;
+  document.getElementById('totalValue').textContent = total >= 10000 ? (total / 10000).toFixed(2) + '万' : total.toFixed(0);
+  document.getElementById('maxPosition').textContent = maxName.length > 4 ? maxName.slice(0, 4) + '..' : maxName;
+}
+
+// Charts
+function updateCharts() {
+  const hasData = positions.length > 0;
+  document.getElementById('chartEmpty').style.display = hasData ? 'none' : 'block';
+  document.querySelectorAll('.chart-container').forEach(c => c.style.display = hasData ? 'block' : 'none');
+
+  if (!hasData) return;
+
+  const labels = positions.map(p => p.name);
+  const amounts = positions.map(p => p.qty * p.price);
+  const colors = positions.map((_, i) => COLORS[i % COLORS.length]);
+
+  // Pie
+  if (pieChart) pieChart.destroy();
+  pieChart = new Chart(document.getElementById('pieChart'), {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{
+        data: amounts,
+        backgroundColor: colors,
+        borderColor: '#111827',
+        borderWidth: 3,
+        hoverBorderWidth: 0,
+      }]
+    },
+    options: {
+      responsive: true,
+      cutout: '55%',
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: {
+            color: '#8899b4',
+            font: { size: 12, family: 'Noto Sans SC' },
+            padding: 16,
+            usePointStyle: true,
+            pointStyleWidth: 10,
+          }
+        },
+        tooltip: {
+          backgroundColor: '#1a2235',
+          titleColor: '#e2e8f0',
+          bodyColor: '#8899b4',
+          borderColor: '#1e2d45',
+          borderWidth: 1,
+          cornerRadius: 8,
+          padding: 12,
+          callbacks: {
+            label: function(ctx) {
+              const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+              const pct = ((ctx.parsed / total) * 100).toFixed(1);
+              const val = ctx.parsed >= 10000 ? (ctx.parsed / 10000).toFixed(2) + '万' : ctx.parsed.toFixed(0);
+              return ` ${ctx.label}: ¥${val} (${pct}%)`;
+            }
+          }
+        }
+      }
+    }
+  });
+
+  // Bar
+  if (barChart) barChart.destroy();
+  barChart = new Chart(document.getElementById('barChart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        data: amounts,
+        backgroundColor: colors.map(c => c + '99'),
+        borderColor: colors,
+        borderWidth: 1.5,
+        borderRadius: 6,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      responsive: true,
+      indexAxis: 'y',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1a2235',
+          titleColor: '#e2e8f0',
+          bodyColor: '#8899b4',
+          borderColor: '#1e2d45',
+          borderWidth: 1,
+          cornerRadius: 8,
+          padding: 12,
+          callbacks: {
+            label: function(ctx) {
+              const val = ctx.parsed.x >= 10000 ? (ctx.parsed.x / 10000).toFixed(2) + '万' : ctx.parsed.x.toFixed(0);
+              return ` ¥${val}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: '#1e2d4540', drawBorder: false },
+          ticks: {
+            color: '#8899b4',
+            font: { size: 11, family: 'DM Mono' },
+            callback: v => v >= 10000 ? (v / 10000) + '万' : v
+          }
+        },
+        y: {
+          grid: { display: false },
+          ticks: {
+            color: '#e2e8f0',
+            font: { size: 12, family: 'Noto Sans SC' }
+          }
+        }
+      }
+    }
+  });
+}
+
+// Table
+function updateTable() {
+  const container = document.getElementById('tableContainer');
+  const empty = document.getElementById('tableEmpty');
+
+  if (positions.length === 0) {
+    container.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  const total = positions.reduce((s, p) => s + p.qty * p.price, 0);
+
+  let html = `<table class="position-table">
+    <thead><tr>
+      <th>股票</th>
+      <th>数量</th>
+      <th>金额</th>
+      <th>占比</th>
+      <th></th>
+    </tr></thead><tbody>`;
+
+  positions.forEach((p, i) => {
+    const amount = p.qty * p.price;
+    const pct = total > 0 ? ((amount / total) * 100).toFixed(1) : 0;
+    const color = COLORS[i % COLORS.length];
+    const amountStr = amount >= 10000 ? (amount / 10000).toFixed(2) + '万' : amount.toFixed(0);
+
+    html += `<tr onclick="openEdit(${i})" style="cursor:pointer">
+      <td class="name-cell"><span class="color-dot" style="background:${color}"></span>${p.name}</td>
+      <td class="num-cell">${p.qty}</td>
+      <td class="amount-cell">¥${amountStr}</td>
+      <td class="pct-cell">${pct}%
+        <div class="pct-bar"><div class="pct-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+      </td>
+      <td><button class="delete-btn" onclick="event.stopPropagation();deletePosition(${i})">×</button></td>
+    </tr>`;
+  });
+
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}
+
+// Tab switch
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelector(`.tab[data-tab="${tab}"]`).classList.add('active');
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  document.getElementById(tab + 'Tab').classList.add('active');
+}
+
+// Modal
+function openModal() {
+  editIndex = -1;
+  document.getElementById('modalTitle').textContent = '添加持仓';
+  document.getElementById('submitBtn').textContent = '确认添加';
+  document.getElementById('inputName').value = '';
+  document.getElementById('inputQty').value = '';
+  document.getElementById('inputPrice').value = '';
+  document.getElementById('modal').classList.add('show');
+}
+
+function openEdit(index) {
+  editIndex = index;
+  const p = positions[index];
+  document.getElementById('modalTitle').textContent = '编辑持仓';
+  document.getElementById('submitBtn').textContent = '保存修改';
+  document.getElementById('inputName').value = p.name;
+  document.getElementById('inputQty').value = p.qty;
+  document.getElementById('inputPrice').value = p.price;
+  document.getElementById('modal').classList.add('show');
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('show');
+}
+
+function submitPosition() {
+  const name = document.getElementById('inputName').value.trim();
+  const qty = parseFloat(document.getElementById('inputQty').value);
+  const price = parseFloat(document.getElementById('inputPrice').value);
+
+  if (!name) { showToast('请输入股票名称'); return; }
+  if (!qty || qty <= 0) { showToast('请输入有效数量'); return; }
+  if (!price || price <= 0) { showToast('请输入有效价格'); return; }
+
+  if (editIndex >= 0) {
+    positions[editIndex] = { name, qty, price };
+    showToast('修改成功 ✓');
+  } else {
+    positions.push({ name, qty, price });
+    showToast('添加成功 ✓');
+  }
+
+  saveData();
+  refresh();
+  closeModal();
+}
+
+function deletePosition(index) {
+  const name = positions[index].name;
+  positions.splice(index, 1);
+  saveData();
+  refresh();
+  showToast(`已删除「${name}」`);
+}
+
+function refresh() {
+  updateSummary();
+  updateCharts();
+  updateTable();
+}
+
+// Click outside modal to close
+document.getElementById('modal').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+
+// Init
+loadData();
+refresh();
+</script>
+</body>
+</html>
